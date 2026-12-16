@@ -80,7 +80,7 @@ object Prefs {
     var azureVoiceEn by Str("azure_voice_en", "en-US-JennyNeural")
 
     // Safety: 0 = never ask, 1 = ask for sensitive actions, 2 = ask for every state-changing action
-    var confirmMode by Num("confirm", 1)
+    var confirmMode by Num("confirm", 2)
     var blockedPackages by Str(
         "blocked",
         "com.x8bit.bitwarden,com.agilebits.onepassword,com.lastpass.lpandroid,com.google.android.apps.authenticator2"

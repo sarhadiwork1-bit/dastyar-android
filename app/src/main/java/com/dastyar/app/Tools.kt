@@ -253,6 +253,7 @@ object Tools {
             "set_reminder" -> {
                 val at = LocalDateTime.parse(a.getString("datetime")).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 if (at <= System.currentTimeMillis()) return "that time is in the past"
+                if (!allowed(ctx, name, "یادآور «${a.getString("text").take(100)}» ثبت شود؟", false)) return "user declined"
                 Reminders.add(ctx, a.getString("text"), at)
                 return "reminder saved"
             }
@@ -260,6 +261,7 @@ object Tools {
                 val cm = ctx.getSystemService(CameraManager::class.java)
                 val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
                     ?: return "no flash on this device"
+                if (!allowed(ctx, name, "چراغ‌قوه ${if (a.getBoolean("on")) "روشن" else "خاموش"} شود؟", false)) return "user declined"
                 cm.setTorchMode(id, a.getBoolean("on"))
                 return "ok"
             }
@@ -270,11 +272,13 @@ object Tools {
                     "notification" -> AudioManager.STREAM_NOTIFICATION; "call" -> AudioManager.STREAM_VOICE_CALL
                     else -> AudioManager.STREAM_MUSIC
                 }
+                if (!allowed(ctx, name, "صدای دستگاه روی ${a.getInt("percent").coerceIn(0, 100)} درصد تنظیم شود؟", false)) return "user declined"
                 am.setStreamVolume(st, (am.getStreamMaxVolume(st) * a.getInt("percent").coerceIn(0, 100) / 100.0).roundToInt(), 0)
                 return "volume set"
             }
             "set_brightness" -> {
                 if (!Settings.System.canWrite(ctx)) throw SecurityException("Modify system settings")
+                if (!allowed(ctx, name, "روشنایی صفحه روی ${a.getInt("percent").coerceIn(1, 100)} درصد تنظیم شود؟", false)) return "user declined"
                 Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
                 Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (a.getInt("percent").coerceIn(1, 100) * 255 / 100))
                 return "brightness set"
@@ -291,6 +295,7 @@ object Tools {
                 if (pkg != null && Prefs.blockedPackages.split(',').map { it.trim() }.contains(pkg))
                     return "this app is blocked by the user's safety settings"
                 val li = pkg?.let { pm.getLaunchIntentForPackage(it) } ?: return "app not found"
+                if (!allowed(ctx, name, "برنامه ${pkg} باز شود؟", false)) return "user declined"
                 newTask(ctx, li)
                 return "opened $pkg"
             }
@@ -322,6 +327,7 @@ object Tools {
                     if (pkg.isBlank()) return "package required"
                     i.putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
                 }
+                if (!allowed(ctx, name, "صفحه تنظیمات باز شود؟", false)) return "user declined"
                 newTask(ctx, i)
                 return "opened settings"
             }
@@ -337,6 +343,7 @@ object Tools {
                 val u = Uri.parse(raw)
                 if ((u.scheme != "http" && u.scheme != "https") || u.host.isNullOrBlank() || !u.userInfo.isNullOrBlank())
                     return "only valid http/https links without embedded credentials are allowed"
+                if (!allowed(ctx, name, "این پیوند در مرورگر باز شود؟ ${raw.take(120)}", false)) return "user declined"
                 newTask(ctx, Intent(Intent.ACTION_VIEW, u))
                 return "opened"
             }
@@ -345,6 +352,7 @@ object Tools {
                     "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
                     "stop" -> KeyEvent.KEYCODE_MEDIA_STOP; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                 }
+                if (!allowed(ctx, name, "کنترل پخش رسانه اجرا شود؟", false)) return "user declined"
                 val am = ctx.getSystemService(AudioManager::class.java)
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
@@ -397,8 +405,15 @@ object Tools {
                 if (!allowed(ctx, name, "این متن در فیلد فعال تایپ شود؟ ${text.take(240)}", true)) return "user declined"
                 return svc().typeText(text, a.optBoolean("replace", false))
             }
-            "ui_scroll" -> return svc().scroll(a.getString("direction") != "up")
-            "ui_global" -> return svc().global(a.getString("action"))
+            "ui_scroll" -> {
+                if (!allowed(ctx, name, "صفحه پیمایش شود؟", false)) return "user declined"
+                return svc().scroll(a.getString("direction") != "up")
+            }
+            "ui_global" -> {
+                val action = a.getString("action")
+                if (!allowed(ctx, name, "عملیات ناوبری «$action» اجرا شود؟", false)) return "user declined"
+                return svc().global(action)
+            }
             "ui_wait" -> { delay(a.optLong("ms", 800).coerceIn(100, 3000)); return "waited" }
         }
         return "unknown tool: $name"

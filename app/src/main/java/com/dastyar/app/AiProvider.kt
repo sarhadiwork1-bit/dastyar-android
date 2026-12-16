@@ -110,8 +110,8 @@ private class OpenAiCompatibleProvider : AiProvider {
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .callTimeout(110, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     override fun validateConfiguration(baseUrl: String, model: String): String? {
@@ -120,11 +120,17 @@ private class OpenAiCompatibleProvider : AiProvider {
         }
         val url = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
             ?: return "آدرس API معتبر نیست."
-        if (url.scheme != "https") {
-            return "فقط HTTPS مجاز است."
+        if (url.scheme != "https" || url.port != 443) {
+            return "فقط نشانی HTTPS روی درگاه استاندارد ۴۴۳ مجاز است."
         }
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
             return "نام کاربری/رمز در آدرس مجاز نیست."
+        }
+        if (url.query != null || url.fragment != null) {
+            return "پارامتر و شناسه انتهایی در آدرس پایه مجاز نیست."
+        }
+        if (url.encodedPath !in listOf("", "/", "/v1", "/v1/chat/completions")) {
+            return "مسیر آدرس باید خالی، /v1 یا /v1/chat/completions باشد."
         }
         return null
     }
